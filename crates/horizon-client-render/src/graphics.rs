@@ -1539,18 +1539,17 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     let high = tier == Tier::High;
     // Leave headroom above 60 on high-refresh phone displays; Dynamic Resolution
     // still targets a sustainable 60 FPS rather than rendering needlessly at 120.
-    s.max_fps = if tier == Tier::Mid { 120 } else { 60 };
+    s.max_fps = if high { 60 } else { 120 };
     s.render_distance = match tier {
         Tier::High => 10,
         // Mali-G57 capture: render distance 8 fell to 35.8 FPS even at 85% scale.
-        // Distance 2 was the fastest measured configuration, so prioritize frame pacing.
-        Tier::Mid => 2,
-        Tier::Low => 6,
+        // Distance 2 was the fastest measured configuration, so prioritize frame pacing
+        // on both Low and Mid Android tiers.
+        Tier::Mid | Tier::Low => 2,
     };
     s.simulation_distance = match tier {
         Tier::High => 8,
-        Tier::Mid => 5,
-        Tier::Low => 6,
+        Tier::Mid | Tier::Low => 5,
     };
     s.clouds = if high { "fast" } else { "false" }.into();
     s.particles = if high { 1 } else { 2 };
@@ -1559,8 +1558,7 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.mipmap_levels = if high { 4 } else { 2 };
     s.entity_distance = match tier {
         Tier::High => 1.0,
-        Tier::Mid => 0.5,
-        Tier::Low => 0.5,
+        Tier::Mid | Tier::Low => 0.5,
     };
     s.cutout_leaves = high;
     s.weather_radius = if high { 5 } else { 3 };
@@ -1570,11 +1568,15 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     let g = &mut s.horizon;
     g.preset = Preset::Custom;
     // The Mali-G57 capture was GPU-bound: distance 8 reached only 35.8 FPS at 85%,
-    // while distance 2 reached 55.9 FPS. Use distance 2 and a 75% resolution floor on
-    // mid-tier devices, then let Dynamic Resolution trade detail for a 60 FPS target.
-    // The floor is editable by the player and can recover toward 100% in lighter scenes.
-    g.resolution_scale = if tier == Tier::Mid { 75 } else { 100 };
-    g.dynamic_resolution = tier == Tier::Mid;
+    // while distance 2 reached 55.9 FPS. Use distance 2 on Low/Mid Android tiers,
+    // with a 70% Low-tier or 75% Mid-tier floor. Dynamic Resolution then trades detail
+    // for a 60 FPS target and recovers toward 100% in lighter scenes.
+    g.resolution_scale = match tier {
+        Tier::Low => 70,
+        Tier::Mid => 75,
+        Tier::High => 100,
+    };
+    g.dynamic_resolution = !high;
     g.target_fps = 60;
     g.animated_textures = tier != Tier::Low;
     // A phone's GPU is held back by geometry, which far terrain is most of: on the Snapdragon 8
@@ -1744,7 +1746,7 @@ mod tests {
         apply_mobile_defaults(Tier::Mid, &mut mid);
         let mut high = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::High, &mut high);
-        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (60, 120, 60));
+        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (120, 120, 60));
         assert!(low.render_distance < mid.render_distance);
         assert!(mid.render_distance < high.render_distance);
         assert_eq!(
@@ -1758,12 +1760,13 @@ mod tests {
                 mid.horizon.resolution_scale,
                 high.horizon.resolution_scale,
             ),
-            (100, 75, 100)
+            (70, 75, 100)
         );
-        assert!(!low.horizon.dynamic_resolution);
+        assert!(low.horizon.dynamic_resolution);
         assert!(mid.horizon.dynamic_resolution);
+        assert_eq!((low.render_distance, low.simulation_distance), (2, 5));
         assert_eq!((mid.render_distance, mid.simulation_distance), (2, 5));
-        assert_eq!(mid.entity_distance, 0.5);
+        assert_eq!((low.entity_distance, mid.entity_distance), (0.5, 0.5));
         assert!(!high.horizon.dynamic_resolution);
         assert_eq!(
             (
