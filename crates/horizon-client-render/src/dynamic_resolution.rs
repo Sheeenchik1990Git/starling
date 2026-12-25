@@ -232,6 +232,23 @@ mod tests {
     }
 
     #[test]
+    fn mid_tier_mobile_target_recovers_resolution_only_when_gpu_time_allows() {
+        // At the measured light-scene GPU time, 85% can climb back to native resolution.
+        let mut light = DynamicResolution::new();
+        for _ in 0..1_000 {
+            light.observe(Some(15.4), 10.0, 85, 40, Pace::Quick);
+        }
+        assert_eq!(light.scale(85), 100);
+
+        // At the measured render-distance-8 GPU time, the same target holds the 85% floor.
+        let mut heavy = DynamicResolution::new();
+        for _ in 0..1_000 {
+            heavy.observe(Some(25.4), 10.0, 85, 40, Pace::Quick);
+        }
+        assert_eq!(heavy.scale(85), 85);
+    }
+
+    #[test]
     fn reset_goes_back_to_the_floor() {
         let mut d = DynamicResolution::new();
         run(&mut d, 30_000.0, 8.0, 8.0, 70, Pace::Quick);
