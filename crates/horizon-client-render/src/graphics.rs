@@ -1568,7 +1568,7 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     // not a permanent 85% cap; the player's Resolution Scale setting remains editable.
     g.resolution_scale = if tier == Tier::Mid { 85 } else { 100 };
     g.dynamic_resolution = tier == Tier::Mid;
-    g.target_fps = if tier == Tier::Mid { 45 } else { 60 };
+    g.target_fps = if tier == Tier::Mid { 40 } else { 60 };
     g.animated_textures = tier != Tier::Low;
     // A phone's GPU is held back by geometry, which far terrain is most of: on the Snapdragon 8
     // Gen 2 at render distance 8 and LOD distance 128, Full drew the frame in 29 to 31 ms of GPU
@@ -1750,7 +1750,7 @@ mod tests {
                 mid.horizon.target_fps,
                 high.horizon.target_fps,
             ),
-            (60, 45, 60)
+            (60, 40, 60)
         );
         assert!(!low.horizon.animated_textures && high.horizon.animated_textures);
         // Auto-Jump on, as on Bedrock's touch screens.
