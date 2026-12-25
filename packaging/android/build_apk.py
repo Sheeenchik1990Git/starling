@@ -190,6 +190,10 @@ def build_library(profile, ndk, sdk, abi=ABI, packages=("horizon-android",)):
     # library from the store failed to open on the phone ("cannot locate symbol", 2026-11-20). Off here, wherever
     # the build runs, so a native mod built beside any copy of this game build loads in the APK.
     env["CARGO_INCREMENTAL"] = "0"
+    # `tools/android_native_sdk.py prepare` may have populated this profile with the
+    # pre-build-std sysroot. Mixing it with the std rebuilt by `-Zbuild-std` loads two
+    # different `core` crates (E0152). Start this ABI/profile from a clean Cargo output.
+    shutil.rmtree(ROOT / "target" / TARGETS[abi][0] / profile, ignore_errors=True)
     # The std's source (`TLS_FLAGS`): CI installs it with the toolchain (`--component rust-src`), and the mod
     # service's build cache holds it, with its crates, for its sandbox, which has no network.
     sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], cwd=ROOT, text=True, env=env).strip()
