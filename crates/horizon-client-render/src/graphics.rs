@@ -1584,16 +1584,24 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     g.leaf_culling = LeafCullingMode::Hidden;
 }
 
-/// A phone that started before every tier began at the window's own size: the 70% (Low tier) or
-/// 85% (Mid tier) its first start saved goes to 100. Run once per installation (game.rs keeps the
-/// marker); a player who had picked one of them on the slider picks it again. Whether it changed.
+/// Migrate the previous phone defaults once per installation. The old Mid-tier 85% default
+/// becomes the new 75%/60-FPS dynamic profile; the old Low-tier 70% default returns to native
+/// resolution. Other scales are player choices and remain untouched.
 pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
     let g = &mut s.horizon;
-    let old_default = matches!(g.resolution_scale, 70 | 85);
-    if old_default {
-        g.resolution_scale = 100;
+    match g.resolution_scale {
+        85 => {
+            g.resolution_scale = 75;
+            g.dynamic_resolution = true;
+            g.target_fps = 60;
+            true
+        }
+        70 => {
+            g.resolution_scale = 100;
+            true
+        }
+        _ => false,
     }
-    old_default
 }
 
 #[cfg(test)]
@@ -1604,7 +1612,7 @@ mod tests {
     fn the_old_phone_defaults_go_to_the_window_size_and_other_scales_stay() {
         for (saved, now, changed) in [
             (70, 100, true),
-            (85, 100, true),
+            (85, 75, true),
             (75, 75, false),
             (100, 100, false),
         ] {
@@ -1612,6 +1620,10 @@ mod tests {
             s.horizon.resolution_scale = saved;
             assert_eq!(lift_old_mobile_resolution(&mut s), changed, "{saved}");
             assert_eq!(s.horizon.resolution_scale, now, "{saved}");
+            if saved == 85 {
+                assert!(s.horizon.dynamic_resolution);
+                assert_eq!(s.horizon.target_fps, 60);
+            }
         }
     }
 
