@@ -1732,7 +1732,7 @@ mod tests {
             (low.clouds.as_str(), high.clouds.as_str()),
             ("false", "fast")
         );
-        // The window's size on every tier: below it the upscale pass costs more than it saves.
+        // Mid-tier starts at the measured 85% floor and can climb to native resolution.
         assert_eq!(
             (
                 low.horizon.resolution_scale,
@@ -1744,7 +1744,14 @@ mod tests {
         assert!(!low.horizon.dynamic_resolution);
         assert!(mid.horizon.dynamic_resolution);
         assert!(!high.horizon.dynamic_resolution);
-        assert_eq!(mid.horizon.target_fps, 45);
+        assert_eq!(
+            (
+                low.horizon.target_fps,
+                mid.horizon.target_fps,
+                high.horizon.target_fps,
+            ),
+            (60, 45, 60)
+        );
         assert!(!low.horizon.animated_textures && high.horizon.animated_textures);
         // Auto-Jump on, as on Bedrock's touch screens.
         assert!(low.auto_jump && high.auto_jump);
