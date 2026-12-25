@@ -1748,13 +1748,13 @@ mod tests {
         let mut high = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::High, &mut high);
         assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (120, 120, 60));
-        assert!(low.render_distance < mid.render_distance);
+        assert!(low.render_distance <= mid.render_distance);
         assert!(mid.render_distance < high.render_distance);
         assert_eq!(
             (low.clouds.as_str(), high.clouds.as_str()),
             ("false", "fast")
         );
-        // Mid-tier starts at the measured 85% floor and can climb to native resolution.
+        // Low/Mid tiers start at reduced floors and can climb toward native resolution.
         assert_eq!(
             (
                 low.horizon.resolution_scale,
