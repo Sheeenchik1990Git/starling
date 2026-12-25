@@ -1589,8 +1589,8 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
 }
 
 /// Migrate the previous phone defaults once per installation. The old Mid-tier 85% default
-/// becomes the new 75%/60-FPS dynamic profile; the old Low-tier 70% default returns to native
-/// resolution. Other scales are player choices and remain untouched.
+/// becomes the new 75%/60-FPS dynamic profile; the old Low-tier 70% default stays at 70% but
+/// gains Dynamic Resolution and a 60 FPS target. Other scales are player choices and stay put.
 pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
     let g = &mut s.horizon;
     match g.resolution_scale {
@@ -1601,7 +1601,8 @@ pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
             true
         }
         70 => {
-            g.resolution_scale = 100;
+            g.dynamic_resolution = true;
+            g.target_fps = 60;
             true
         }
         _ => false,
@@ -1613,9 +1614,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_old_phone_defaults_go_to_the_window_size_and_other_scales_stay() {
+    fn the_old_phone_defaults_migrate_to_the_new_dynamic_profiles() {
         for (saved, now, changed) in [
-            (70, 100, true),
+            (70, 70, true),
             (85, 75, true),
             (75, 75, false),
             (100, 100, false),
@@ -1624,7 +1625,7 @@ mod tests {
             s.horizon.resolution_scale = saved;
             assert_eq!(lift_old_mobile_resolution(&mut s), changed, "{saved}");
             assert_eq!(s.horizon.resolution_scale, now, "{saved}");
-            if saved == 85 {
+            if matches!(saved, 70 | 85) {
                 assert!(s.horizon.dynamic_resolution);
                 assert_eq!(s.horizon.target_fps, 60);
             }
