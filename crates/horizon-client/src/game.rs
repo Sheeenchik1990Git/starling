@@ -11596,14 +11596,14 @@ pub(crate) fn run_with(
         );
     }
     // Migrate the previous phone first-start profile once (graphics.rs
-    // `lift_old_mobile_resolution`): update its known 70/85% defaults and render distance
+    // `migrate_old_mobile_profile`): update its known 70/85% defaults and render distance
     // to the Mali-oriented 60-FPS profile, while leaving unrelated player settings alone.
     #[cfg(target_os = "android")]
     if let Some(private) = std::env::var_os("HORIZON_PRIVATE") {
         let marker = std::path::Path::new(&private).join("mobile-performance-60fps-v2");
         if !marker.exists() {
             if !first_start
-                && horizon_client::graphics::lift_old_mobile_resolution(&mut early_settings)
+                && horizon_client::graphics::migrate_old_mobile_profile(&mut early_settings)
             {
                 early_settings.save(&options_txt);
                 log::info!("Horizon: migrated old phone graphics defaults");
