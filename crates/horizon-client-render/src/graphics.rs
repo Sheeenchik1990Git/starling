@@ -1540,10 +1540,16 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.max_fps = 60;
     s.render_distance = match tier {
         Tier::High => 10,
-        Tier::Mid => 8,
+        // Mali-G57 capture: render distance 8 fell to 35.8 FPS even at 85% scale.
+        // Distance 2 was the fastest measured configuration, so prioritize frame pacing.
+        Tier::Mid => 2,
         Tier::Low => 6,
     };
-    s.simulation_distance = if high { 8 } else { 6 };
+    s.simulation_distance = match tier {
+        Tier::High => 8,
+        Tier::Mid => 5,
+        Tier::Low => 6,
+    };
     s.clouds = if high { "fast" } else { "false" }.into();
     s.particles = if high { 1 } else { 2 };
     s.entity_shadows = high;
@@ -1551,7 +1557,7 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.mipmap_levels = if high { 4 } else { 2 };
     s.entity_distance = match tier {
         Tier::High => 1.0,
-        Tier::Mid => 0.75,
+        Tier::Mid => 0.5,
         Tier::Low => 0.5,
     };
     s.cutout_leaves = high;
@@ -1561,14 +1567,13 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.graphics_preset = "custom".into();
     let g = &mut s.horizon;
     g.preset = Preset::Custom;
-    // Keep Low and High tier at native resolution. Mid-tier phones start at 85% with
-    // Dynamic Resolution enabled: the Mali-G57 diagnostic run measured a clear GPU-time
-    // reduction at 85% (15.4 ms versus 25.7 ms at render distance 2), while the controller
-    // can recover detail up to 100% whenever the target frame rate is met. This is a floor,
-    // not a permanent 85% cap; the player's Resolution Scale setting remains editable.
-    g.resolution_scale = if tier == Tier::Mid { 85 } else { 100 };
+    // The Mali-G57 capture was GPU-bound: distance 8 reached only 35.8 FPS at 85%,
+    // while distance 2 reached 55.9 FPS. Use distance 2 and a 75% resolution floor on
+    // mid-tier devices, then let Dynamic Resolution trade detail for a 60 FPS target.
+    // The floor is editable by the player and can recover toward 100% in lighter scenes.
+    g.resolution_scale = if tier == Tier::Mid { 75 } else { 100 };
     g.dynamic_resolution = tier == Tier::Mid;
-    g.target_fps = if tier == Tier::Mid { 40 } else { 60 };
+    g.target_fps = 60;
     g.animated_textures = tier != Tier::Low;
     // A phone's GPU is held back by geometry, which far terrain is most of: on the Snapdragon 8
     // Gen 2 at render distance 8 and LOD distance 128, Full drew the frame in 29 to 31 ms of GPU
@@ -1739,10 +1744,12 @@ mod tests {
                 mid.horizon.resolution_scale,
                 high.horizon.resolution_scale,
             ),
-            (100, 85, 100)
+            (100, 75, 100)
         );
         assert!(!low.horizon.dynamic_resolution);
         assert!(mid.horizon.dynamic_resolution);
+        assert_eq!((mid.render_distance, mid.simulation_distance), (2, 5));
+        assert_eq!(mid.entity_distance, 0.5);
         assert!(!high.horizon.dynamic_resolution);
         assert_eq!(
             (
@@ -1750,7 +1757,7 @@ mod tests {
                 mid.horizon.target_fps,
                 high.horizon.target_fps,
             ),
-            (60, 40, 60)
+            (60, 60, 60)
         );
         assert!(!low.horizon.animated_textures && high.horizon.animated_textures);
         // Auto-Jump on, as on Bedrock's touch screens.
