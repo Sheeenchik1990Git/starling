@@ -1561,12 +1561,14 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.graphics_preset = "custom".into();
     let g = &mut s.horizon;
     g.preset = Preset::Custom;
-    // Every tier at the window's own size, the world drawn straight to the screen. Below it the
-    // world goes to a target of its own and a full-screen pass scales it up, which costs a phone
-    // more than the pixels save: its GPU is held back by geometry (below), and on a Moto G51
-    // (Adreno 619, Low tier) the 70% this gave the Low tier ran far slower than 100% (a player's
-    // report, 2026-11-19). The Resolution Scale slider still lowers it.
-    g.resolution_scale = 100;
+    // Keep Low and High tier at native resolution. Mid-tier phones start at 85% with
+    // Dynamic Resolution enabled: the Mali-G57 diagnostic run measured a clear GPU-time
+    // reduction at 85% (15.4 ms versus 25.7 ms at render distance 2), while the controller
+    // can recover detail up to 100% whenever the target frame rate is met. This is a floor,
+    // not a permanent 85% cap; the player's Resolution Scale setting remains editable.
+    g.resolution_scale = if tier == Tier::Mid { 85 } else { 100 };
+    g.dynamic_resolution = tier == Tier::Mid;
+    g.target_fps = 45;
     g.animated_textures = tier != Tier::Low;
     // A phone's GPU is held back by geometry, which far terrain is most of: on the Snapdragon 8
     // Gen 2 at render distance 8 and LOD distance 128, Full drew the frame in 29 to 31 ms of GPU
@@ -1719,19 +1721,30 @@ mod tests {
         use crate::system_stats::Tier;
         let mut low = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::Low, &mut low);
+        let mut mid = crate::settings::Settings::default();
+        apply_mobile_defaults(Tier::Mid, &mut mid);
         let mut high = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::High, &mut high);
-        assert_eq!((low.max_fps, high.max_fps), (60, 60));
-        assert!(low.render_distance < high.render_distance);
+        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (60, 60, 60));
+        assert!(low.render_distance < mid.render_distance);
+        assert!(mid.render_distance < high.render_distance);
         assert_eq!(
             (low.clouds.as_str(), high.clouds.as_str()),
             ("false", "fast")
         );
         // The window's size on every tier: below it the upscale pass costs more than it saves.
         assert_eq!(
-            (low.horizon.resolution_scale, high.horizon.resolution_scale),
-            (100, 100)
+            (
+                low.horizon.resolution_scale,
+                mid.horizon.resolution_scale,
+                high.horizon.resolution_scale,
+            ),
+            (100, 85, 100)
         );
+        assert!(!low.horizon.dynamic_resolution);
+        assert!(mid.horizon.dynamic_resolution);
+        assert!(!high.horizon.dynamic_resolution);
+        assert_eq!(mid.horizon.target_fps, 45);
         assert!(!low.horizon.animated_textures && high.horizon.animated_textures);
         // Auto-Jump on, as on Bedrock's touch screens.
         assert!(low.auto_jump && high.auto_jump);
