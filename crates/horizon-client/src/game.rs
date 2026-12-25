@@ -11596,8 +11596,8 @@ pub(crate) fn run_with(
         );
     }
     // Migrate the previous phone defaults once (graphics.rs `lift_old_mobile_resolution`):
-    // old Mid-tier 85% becomes the new 75%/60-FPS dynamic profile; old Low-tier 70% returns
-    // to native resolution. The marker means a scale picked later stays.
+    // old Mid-tier 85% becomes the new 75%/60-FPS dynamic profile; old Low-tier 70% keeps
+    // its floor but gains Dynamic Resolution. The marker means a scale picked later stays.
     #[cfg(target_os = "android")]
     if let Some(private) = std::env::var_os("HORIZON_PRIVATE") {
         let marker = std::path::Path::new(&private).join("resolution-scale-lifted");
