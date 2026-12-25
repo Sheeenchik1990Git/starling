@@ -1537,13 +1537,20 @@ pub use preset::apply_preset;
 pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::settings::Settings) {
     use crate::system_stats::Tier;
     let high = tier == Tier::High;
-    s.max_fps = 60;
+    // Leave headroom above 60 on high-refresh phone displays; Dynamic Resolution
+    // still targets a sustainable 60 FPS rather than rendering needlessly at 120.
+    s.max_fps = if high { 60 } else { 120 };
     s.render_distance = match tier {
         Tier::High => 10,
-        Tier::Mid => 8,
-        Tier::Low => 6,
+        // Mali-G57 capture: render distance 8 fell to 35.8 FPS even at 85% scale.
+        // Distance 2 was the fastest measured configuration, so prioritize frame pacing
+        // on both Low and Mid Android tiers.
+        Tier::Mid | Tier::Low => 2,
     };
-    s.simulation_distance = if high { 8 } else { 6 };
+    s.simulation_distance = match tier {
+        Tier::High => 8,
+        Tier::Mid | Tier::Low => 5,
+    };
     s.clouds = if high { "fast" } else { "false" }.into();
     s.particles = if high { 1 } else { 2 };
     s.entity_shadows = high;
@@ -1551,8 +1558,7 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.mipmap_levels = if high { 4 } else { 2 };
     s.entity_distance = match tier {
         Tier::High => 1.0,
-        Tier::Mid => 0.75,
-        Tier::Low => 0.5,
+        Tier::Mid | Tier::Low => 0.5,
     };
     s.cutout_leaves = high;
     s.weather_radius = if high { 5 } else { 3 };
@@ -1561,12 +1567,17 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     s.graphics_preset = "custom".into();
     let g = &mut s.horizon;
     g.preset = Preset::Custom;
-    // Every tier at the window's own size, the world drawn straight to the screen. Below it the
-    // world goes to a target of its own and a full-screen pass scales it up, which costs a phone
-    // more than the pixels save: its GPU is held back by geometry (below), and on a Moto G51
-    // (Adreno 619, Low tier) the 70% this gave the Low tier ran far slower than 100% (a player's
-    // report, 2026-11-19). The Resolution Scale slider still lowers it.
-    g.resolution_scale = 100;
+    // The Mali-G57 capture was GPU-bound: distance 8 reached only 35.8 FPS at 85%,
+    // while distance 2 reached 55.9 FPS. Use distance 2 on Low/Mid Android tiers,
+    // with a 70% Low-tier or 75% Mid-tier floor. Dynamic Resolution then trades detail
+    // for a 60 FPS target and recovers toward 100% in lighter scenes.
+    g.resolution_scale = match tier {
+        Tier::Low => 70,
+        Tier::Mid => 75,
+        Tier::High => 100,
+    };
+    g.dynamic_resolution = !high;
+    g.target_fps = 60;
     g.animated_textures = tier != Tier::Low;
     // A phone's GPU is held back by geometry, which far terrain is most of: on the Snapdragon 8
     // Gen 2 at render distance 8 and LOD distance 128, Full drew the frame in 29 to 31 ms of GPU
@@ -1577,16 +1588,35 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     g.leaf_culling = LeafCullingMode::Hidden;
 }
 
-/// A phone that started before every tier began at the window's own size: the 70% (Low tier) or
-/// 85% (Mid tier) its first start saved goes to 100. Run once per installation (game.rs keeps the
-/// marker); a player who had picked one of them on the slider picks it again. Whether it changed.
-pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
+/// Migrate the previous first-start phone profile once per installation. Those known defaults
+/// used render distance 6/8 and a fixed 70/85% scale; move them to the measured Mali-oriented
+/// 60 FPS profile while leaving unrelated player settings alone. Other resolution scales are
+/// treated as deliberate player choices.
+pub fn migrate_old_mobile_profile(s: &mut crate::settings::Settings) -> bool {
     let g = &mut s.horizon;
-    let old_default = matches!(g.resolution_scale, 70 | 85);
-    if old_default {
-        g.resolution_scale = 100;
-    }
-    old_default
+    let (scale, animated_textures) = match g.resolution_scale {
+        85 => (75, true),
+        70 => (70, false),
+        _ => return false,
+    };
+    s.max_fps = 120;
+    s.render_distance = 2;
+    s.simulation_distance = 5;
+    s.clouds = "false".into();
+    s.particles = 2;
+    s.entity_shadows = false;
+    s.biome_blend = 0;
+    s.mipmap_levels = 2;
+    s.entity_distance = 0.5;
+    s.cutout_leaves = false;
+    s.weather_radius = 3;
+    g.resolution_scale = scale;
+    g.dynamic_resolution = true;
+    g.target_fps = 60;
+    g.animated_textures = animated_textures;
+    g.far_detail = FarDetail::Mobile;
+    g.leaf_culling = LeafCullingMode::Hidden;
+    true
 }
 
 #[cfg(test)]
@@ -1594,17 +1624,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_old_phone_defaults_go_to_the_window_size_and_other_scales_stay() {
+    fn the_old_phone_defaults_migrate_to_the_new_dynamic_profiles() {
         for (saved, now, changed) in [
-            (70, 100, true),
-            (85, 100, true),
+            (70, 70, true),
+            (85, 75, true),
             (75, 75, false),
             (100, 100, false),
         ] {
             let mut s = crate::settings::Settings::default();
             s.horizon.resolution_scale = saved;
-            assert_eq!(lift_old_mobile_resolution(&mut s), changed, "{saved}");
+            assert_eq!(migrate_old_mobile_profile(&mut s), changed, "{saved}");
             assert_eq!(s.horizon.resolution_scale, now, "{saved}");
+            if matches!(saved, 70 | 85) {
+                assert!(s.horizon.dynamic_resolution);
+                assert_eq!(s.horizon.target_fps, 60);
+                assert_eq!((s.max_fps, s.render_distance, s.simulation_distance), (120, 2, 5));
+                assert_eq!(s.entity_distance, 0.5);
+                assert_eq!(s.clouds, "false");
+                assert_eq!(s.horizon.far_detail, FarDetail::Mobile);
+            }
         }
     }
 
@@ -1719,18 +1757,39 @@ mod tests {
         use crate::system_stats::Tier;
         let mut low = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::Low, &mut low);
+        let mut mid = crate::settings::Settings::default();
+        apply_mobile_defaults(Tier::Mid, &mut mid);
         let mut high = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::High, &mut high);
-        assert_eq!((low.max_fps, high.max_fps), (60, 60));
-        assert!(low.render_distance < high.render_distance);
+        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (120, 120, 60));
+        assert!(low.render_distance <= mid.render_distance);
+        assert!(mid.render_distance < high.render_distance);
         assert_eq!(
             (low.clouds.as_str(), high.clouds.as_str()),
             ("false", "fast")
         );
-        // The window's size on every tier: below it the upscale pass costs more than it saves.
+        // Low/Mid tiers start at reduced floors and can climb toward native resolution.
         assert_eq!(
-            (low.horizon.resolution_scale, high.horizon.resolution_scale),
-            (100, 100)
+            (
+                low.horizon.resolution_scale,
+                mid.horizon.resolution_scale,
+                high.horizon.resolution_scale,
+            ),
+            (70, 75, 100)
+        );
+        assert!(low.horizon.dynamic_resolution);
+        assert!(mid.horizon.dynamic_resolution);
+        assert_eq!((low.render_distance, low.simulation_distance), (2, 5));
+        assert_eq!((mid.render_distance, mid.simulation_distance), (2, 5));
+        assert_eq!((low.entity_distance, mid.entity_distance), (0.5, 0.5));
+        assert!(!high.horizon.dynamic_resolution);
+        assert_eq!(
+            (
+                low.horizon.target_fps,
+                mid.horizon.target_fps,
+                high.horizon.target_fps,
+            ),
+            (60, 60, 60)
         );
         assert!(!low.horizon.animated_textures && high.horizon.animated_textures);
         // Auto-Jump on, as on Bedrock's touch screens.

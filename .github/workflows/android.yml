@@ -1,4 +1,5 @@
 name: android
+# Trigger an Android preview build for the Mali-G57 performance branch.
 # All four Starling APKs, on GitHub's runners: branch pushes and pull requests build each ABI and keep it
 # as an artifact, signed with the debug key in STARLING_DEBUG_KEYSTORE_BASE64 so one installs over another (a
 # throwaway key where that secret is missing, as in a fork's pull request). A tag v* signs it with the release key held
@@ -13,7 +14,7 @@ name: android
 # horizon-debug, password android); a tag elsewhere publishes nothing.
 on:
   push:
-    branches: [android, starling, integration]
+    branches: [android, starling, integration, 'perf/android-mali-g57']
     tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened]
@@ -79,6 +80,7 @@ jobs:
           bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target ${{ matrix.target }}
           cargo install cargo-ndk --version 3.5.4 --locked
       - uses: Swatinem/rust-cache@v2
+        if: github.ref != 'refs/heads/perf/android-mali-g57'
         with:
           shared-key: android-${{ matrix.abi }}
           save-if: ${{ github.ref == 'refs/heads/android' || github.ref == 'refs/heads/starling' }}

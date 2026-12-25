@@ -232,6 +232,23 @@ mod tests {
     }
 
     #[test]
+    fn mid_tier_mobile_target_recovers_resolution_only_when_gpu_time_allows() {
+        // A light scene has room to raise the 75% floor while keeping a 60 FPS budget.
+        let mut light = DynamicResolution::new();
+        for _ in 0..1_000 {
+            light.observe(Some(12.0), 10.0, 75, 60, Pace::Quick);
+        }
+        assert!(light.scale(75) > 75);
+
+        // The measured render-distance-8 GPU time is too high: fall back to the floor.
+        let mut heavy = DynamicResolution::new();
+        for _ in 0..1_000 {
+            heavy.observe(Some(25.4), 10.0, 75, 60, Pace::Quick);
+        }
+        assert_eq!(heavy.scale(75), 75);
+    }
+
+    #[test]
     fn reset_goes_back_to_the_floor() {
         let mut d = DynamicResolution::new();
         run(&mut d, 30_000.0, 8.0, 8.0, 70, Pace::Quick);
