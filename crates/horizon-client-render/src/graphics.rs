@@ -1537,7 +1537,9 @@ pub use preset::apply_preset;
 pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::settings::Settings) {
     use crate::system_stats::Tier;
     let high = tier == Tier::High;
-    s.max_fps = 60;
+    // Leave headroom above 60 on high-refresh phone displays; Dynamic Resolution
+    // still targets a sustainable 60 FPS rather than rendering needlessly at 120.
+    s.max_fps = if tier == Tier::Mid { 120 } else { 60 };
     s.render_distance = match tier {
         Tier::High => 10,
         // Mali-G57 capture: render distance 8 fell to 35.8 FPS even at 85% scale.
@@ -1742,7 +1744,7 @@ mod tests {
         apply_mobile_defaults(Tier::Mid, &mut mid);
         let mut high = crate::settings::Settings::default();
         apply_mobile_defaults(Tier::High, &mut high);
-        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (60, 60, 60));
+        assert_eq!((low.max_fps, mid.max_fps, high.max_fps), (60, 120, 60));
         assert!(low.render_distance < mid.render_distance);
         assert!(mid.render_distance < high.render_distance);
         assert_eq!(
