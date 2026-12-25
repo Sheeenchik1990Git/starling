@@ -1588,25 +1588,35 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     g.leaf_culling = LeafCullingMode::Hidden;
 }
 
-/// Migrate the previous phone defaults once per installation. The old Mid-tier 85% default
-/// becomes the new 75%/60-FPS dynamic profile; the old Low-tier 70% default stays at 70% but
-/// gains Dynamic Resolution and a 60 FPS target. Other scales are player choices and stay put.
+/// Migrate the previous first-start phone profile once per installation. Those known defaults
+/// used render distance 6/8 and a fixed 70/85% scale; move them to the measured Mali-oriented
+/// 60 FPS profile while leaving unrelated player settings alone. Other resolution scales are
+/// treated as deliberate player choices.
 pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
     let g = &mut s.horizon;
-    match g.resolution_scale {
-        85 => {
-            g.resolution_scale = 75;
-            g.dynamic_resolution = true;
-            g.target_fps = 60;
-            true
-        }
-        70 => {
-            g.dynamic_resolution = true;
-            g.target_fps = 60;
-            true
-        }
-        _ => false,
-    }
+    let (scale, animated_textures) = match g.resolution_scale {
+        85 => (75, true),
+        70 => (70, false),
+        _ => return false,
+    };
+    s.max_fps = 120;
+    s.render_distance = 2;
+    s.simulation_distance = 5;
+    s.clouds = "false".into();
+    s.particles = 2;
+    s.entity_shadows = false;
+    s.biome_blend = 0;
+    s.mipmap_levels = 2;
+    s.entity_distance = 0.5;
+    s.cutout_leaves = false;
+    s.weather_radius = 3;
+    g.resolution_scale = scale;
+    g.dynamic_resolution = true;
+    g.target_fps = 60;
+    g.animated_textures = animated_textures;
+    g.far_detail = FarDetail::Mobile;
+    g.leaf_culling = LeafCullingMode::Hidden;
+    true
 }
 
 #[cfg(test)]
@@ -1628,6 +1638,10 @@ mod tests {
             if matches!(saved, 70 | 85) {
                 assert!(s.horizon.dynamic_resolution);
                 assert_eq!(s.horizon.target_fps, 60);
+                assert_eq!((s.max_fps, s.render_distance, s.simulation_distance), (120, 2, 5));
+                assert_eq!(s.entity_distance, 0.5);
+                assert_eq!(s.clouds, "false");
+                assert_eq!(s.horizon.far_detail, FarDetail::Mobile);
             }
         }
     }
