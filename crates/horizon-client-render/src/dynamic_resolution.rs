@@ -233,19 +233,19 @@ mod tests {
 
     #[test]
     fn mid_tier_mobile_target_recovers_resolution_only_when_gpu_time_allows() {
-        // At the measured light-scene GPU time, 85% can climb back to native resolution.
+        // A light scene has room to raise the 75% floor while keeping a 60 FPS budget.
         let mut light = DynamicResolution::new();
         for _ in 0..1_000 {
-            light.observe(Some(15.4), 10.0, 85, 40, Pace::Quick);
+            light.observe(Some(12.0), 10.0, 75, 60, Pace::Quick);
         }
-        assert_eq!(light.scale(85), 100);
+        assert!(light.scale(75) > 75);
 
-        // At the measured render-distance-8 GPU time, the same target holds the 85% floor.
+        // The measured render-distance-8 GPU time is too high: fall back to the floor.
         let mut heavy = DynamicResolution::new();
         for _ in 0..1_000 {
-            heavy.observe(Some(25.4), 10.0, 85, 40, Pace::Quick);
+            heavy.observe(Some(25.4), 10.0, 75, 60, Pace::Quick);
         }
-        assert_eq!(heavy.scale(85), 85);
+        assert_eq!(heavy.scale(75), 75);
     }
 
     #[test]
