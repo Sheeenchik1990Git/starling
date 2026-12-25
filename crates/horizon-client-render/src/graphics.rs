@@ -1592,7 +1592,7 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
 /// used render distance 6/8 and a fixed 70/85% scale; move them to the measured Mali-oriented
 /// 60 FPS profile while leaving unrelated player settings alone. Other resolution scales are
 /// treated as deliberate player choices.
-pub fn lift_old_mobile_resolution(s: &mut crate::settings::Settings) -> bool {
+pub fn migrate_old_mobile_profile(s: &mut crate::settings::Settings) -> bool {
     let g = &mut s.horizon;
     let (scale, animated_textures) = match g.resolution_scale {
         85 => (75, true),
@@ -1633,7 +1633,7 @@ mod tests {
         ] {
             let mut s = crate::settings::Settings::default();
             s.horizon.resolution_scale = saved;
-            assert_eq!(lift_old_mobile_resolution(&mut s), changed, "{saved}");
+            assert_eq!(migrate_old_mobile_profile(&mut s), changed, "{saved}");
             assert_eq!(s.horizon.resolution_scale, now, "{saved}");
             if matches!(saved, 70 | 85) {
                 assert!(s.horizon.dynamic_resolution);
